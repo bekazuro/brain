@@ -120,8 +120,8 @@ def checkpoints(record) -> list[str]:
         if not isinstance(row, dict):
             raise InputError(f"record checkpoint {index}: expected an object")
         name = row.get("name")
-        if not isinstance(name, str) or not CHECKPOINT.fullmatch(name):
-            raise InputError(f"record checkpoint {index}: name must be 1..12 digits")
+        if not isinstance(name, str) or not (CHECKPOINT.fullmatch(name) or name == "final"):
+            raise InputError(f"record checkpoint {index}: name must be 1..12 digits or final")
         if not isinstance(row.get("sampler_path"), str) or not row["sampler_path"]:
             raise InputError(f"record checkpoint {name}: missing sampler_path")
         if name in names:
@@ -358,7 +358,11 @@ def main(argv=None) -> int:
         report_stat = report_path.stat() if report_path.exists() else None
         for input_path in (args.spec, args.record, args.responses):
             candidate = Path(input_path)
-            if report_path.absolute() == candidate.absolute() or (report_stat is not None and report_stat == candidate.stat()):
+            try:
+                candidate_stat = candidate.stat()
+            except OSError as exc:
+                raise InputError(f"{input_path}: unreadable input ({type(exc).__name__})") from exc
+            if report_path.absolute() == candidate.absolute() or (report_stat is not None and report_stat == candidate_stat):
                 raise InputError("report must not be the spec, record, or responses file")
         report = run(args)
         code = 0 if report["pass"] else 1

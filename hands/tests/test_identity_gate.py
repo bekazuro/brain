@@ -173,6 +173,27 @@ class GateTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("canary.arms", report["error"])
 
+    def test_tinker_final_checkpoint_is_accepted(self):
+        (self.root / "record.jsonl").write_text('{"name":"final","sampler_path":"tinker://r/final"}\n')
+        rows = [{**response, "checkpoint": "final"} for response in self.responses[:5]]
+        code, report = self.invoke(rows)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["checkpoints"], ["final"])
+        self.assertEqual(len(report["results"]), 5)
+
+    def test_missing_input_after_a_pass_replaces_the_stale_report(self):
+        code, report = self.invoke()
+        self.assertEqual(code, 0, report)
+        (self.root / "responses.jsonl").unlink()
+        proc = subprocess.run([sys.executable, "-I", str(TOOL), "--record", str(self.root / "record.jsonl"),
+                               "--spec", str(self.root / "spec.json"), "--responses", str(self.root / "responses.jsonl"),
+                               "--report", str(self.root / "report.json")], capture_output=True, text=True, timeout=30)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        report = json.loads((self.root / "report.json").read_text())
+        self.assertFalse(report["pass"])
+        self.assertEqual(report["failure_labels"], ["invalid_input"])
+        self.assertIn("unreadable input", report["error"])
+
     def test_record_array_form_is_accepted(self):
         (self.root / "record.json").write_text(json.dumps({"checkpoints": [{"name": "000050", "sampler_path": "tinker://r/000050"}, {"name": "000100", "sampler_path": "tinker://r/000100"}]}))
         proc = subprocess.run([sys.executable, "-I", str(TOOL), "--record", str(self.root / "record.json"),
