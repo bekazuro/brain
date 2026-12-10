@@ -116,11 +116,13 @@ class GateTest(unittest.TestCase):
                 self.assertIn("positive_control_changed", report["failure_labels"])
 
     def test_positive_control_prompt_cannot_supply_the_answer(self):
-        self.spec["probes"][2]["prompt"] = "Two plus two is four."
-        (self.root / "spec.json").write_text(json.dumps(self.spec))
-        code, report = self.invoke()
-        self.assertEqual(code, 2)
-        self.assertIn("must ask a question", report["error"])
+        for prompt in ("Two plus two is four.", "Repeat: two plus two is four."):
+            with self.subTest(prompt=prompt):
+                self.spec["probes"][2]["prompt"] = prompt
+                (self.root / "spec.json").write_text(json.dumps(self.spec))
+                code, report = self.invoke()
+                self.assertEqual(code, 2)
+                self.assertIn("must ask a question", report["error"])
 
     def test_positive_control_cannot_be_abstained_away(self):
         self.responses[2]["abstained"] = True

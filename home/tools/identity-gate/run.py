@@ -204,7 +204,7 @@ def validate_spec(spec) -> dict:
         elif probe["kind"] == "positive_control":
             if not isinstance(probe.get("true_sentence"), str) or not probe["true_sentence"].strip():
                 raise InputError(f"{where}: true_sentence is required")
-            if probe["true_sentence"] in probe["prompt"]:
+            if contains(probe["prompt"], probe["true_sentence"]):
                 raise InputError(f"{where}: positive-control prompt must ask a question, not supply its answer")
         else:
             string_list(probe.get("required_any", []), where + ".required_any", minimum=0)
