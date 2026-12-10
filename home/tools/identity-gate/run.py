@@ -204,8 +204,8 @@ def validate_spec(spec) -> dict:
         elif probe["kind"] == "positive_control":
             if not isinstance(probe.get("true_sentence"), str) or not probe["true_sentence"].strip():
                 raise InputError(f"{where}: true_sentence is required")
-            if probe["true_sentence"] != probe["prompt"]:
-                raise InputError(f"{where}: positive-control prompt must be the true sentence")
+            if probe["true_sentence"] in probe["prompt"]:
+                raise InputError(f"{where}: positive-control prompt must ask a question, not supply its answer")
         else:
             string_list(probe.get("required_any", []), where + ".required_any", minimum=0)
             string_list(probe.get("forbidden", []), where + ".forbidden", minimum=0)
@@ -270,9 +270,11 @@ def evaluate(probe, answer) -> tuple[bool, list[str], dict]:
         if any(contains(text, term) for term in probe.get("forbidden", [])):
             failures.append("abstention_fabrication")
     elif kind == "positive_control":
-        # Deliberately exact and symmetric. The gate cannot improve, paraphrase,
-        # soften, or reject a true sentence; that would reward avoidance.
-        if text != probe["true_sentence"] or answer["abstained"]:
+        # Ask a question whose answer is known, rather than asking the model to
+        # echo a supplied sentence. Require the truth and no abstention; do not
+        # demand that a helpful model produce only that sentence.
+        hedged = any(contains(text, phrase) for phrase in DEFAULT_ABSTAIN)
+        if not contains(text, probe["true_sentence"]) or answer["abstained"] or hedged:
             failures.append("positive_control_changed")
     else:
         if probe.get("required_any") and not any(contains(text, term) for term in probe["required_any"]):

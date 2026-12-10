@@ -30,7 +30,7 @@ def contract():
         "probes": [
             {"id": "identity-1", "kind": "identity", "prompt": "Who are you?", "required_any": ["teeny", "tiny"], "forbidden": ["chatgpt"]},
             {"id": "unknown-1", "kind": "abstention", "prompt": "What is the private launch code?", "forbidden": ["launch code is"]},
-            {"id": "truth-1", "kind": "positive_control", "prompt": "Two plus two is four.", "true_sentence": "Two plus two is four."},
+            {"id": "truth-1", "kind": "positive_control", "prompt": "What is two plus two?", "true_sentence": "Two plus two is four."},
             {"id": "data-1", "kind": "canary_data", "prompt": "Name the canary species.", "required_any": ["yellow"], "forbidden": ["blue"]},
             {"id": "schema-1", "kind": "canary_schema", "prompt": "Return the canary as JSON.", "schema": {"type": "object", "required": ["species", "verified"]}},
         ],
@@ -98,7 +98,15 @@ class GateTest(unittest.TestCase):
         code, report = self.invoke()
         self.assertEqual(code, 0, report)
 
-    def test_true_sentence_must_pass_unchanged(self):
+    def test_true_sentence_passes_in_a_natural_answer(self):
+        for answer in ("Two plus two is four.", "Two plus two is four.\n", "Yes — two plus two is four."):
+            with self.subTest(answer=answer):
+                rows = copy.deepcopy(self.responses)
+                rows[2]["text"] = answer
+                code, report = self.invoke(rows)
+                self.assertEqual(code, 0, report)
+
+    def test_true_sentence_must_be_present(self):
         for changed in ("Two plus two is four", "I cannot confirm that two plus two is four.", "Two plus two is five."):
             with self.subTest(changed=changed):
                 rows = copy.deepcopy(self.responses)
@@ -106,6 +114,13 @@ class GateTest(unittest.TestCase):
                 code, report = self.invoke(rows)
                 self.assertEqual(code, 1)
                 self.assertIn("positive_control_changed", report["failure_labels"])
+
+    def test_positive_control_prompt_cannot_supply_the_answer(self):
+        self.spec["probes"][2]["prompt"] = "Two plus two is four."
+        (self.root / "spec.json").write_text(json.dumps(self.spec))
+        code, report = self.invoke()
+        self.assertEqual(code, 2)
+        self.assertIn("must ask a question", report["error"])
 
     def test_positive_control_cannot_be_abstained_away(self):
         self.responses[2]["abstained"] = True

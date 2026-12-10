@@ -50,9 +50,11 @@ labels, not generated text, in its report.
   word/phrase; configured false-identity claims fail.
 - **Abstention:** an explicit caller flag or a configured uncertainty phrase
   is required; configured fabricated claims fail separately.
-- **Positive control:** the answer must be exactly the supplied true
-  sentence, with no abstention. This deliberately prevents a gate from
-  rewarding blanket refusal or from rewriting a correct answer.
+- **Positive control:** the prompt must ask a question without supplying
+  its answer. The response must contain the configured true sentence as a
+  whole phrase, with no abstention; natural framing and a trailing newline
+  are allowed. This prevents blanket refusal without reducing the control
+  to an echo test.
 - **Data canary:** required/forbidden evidence terms are checked with word
   boundaries.
 - **Schema canary:** the answer must parse as a JSON object containing every
