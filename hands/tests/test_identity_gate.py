@@ -194,6 +194,21 @@ class GateTest(unittest.TestCase):
         self.assertEqual(report["failure_labels"], ["invalid_input"])
         self.assertIn("unreadable input", report["error"])
 
+    def test_missing_input_collision_never_overwrites_the_input(self):
+        code, report = self.invoke()
+        self.assertEqual(code, 0, report)
+        original = (self.root / "responses.jsonl").read_bytes()
+        (self.root / "responses.jsonl").unlink()
+        proc = subprocess.run([sys.executable, "-I", str(TOOL), "--record", str(self.root / "record.jsonl"),
+                               "--spec", str(self.root / "spec.json"), "--responses", str(self.root / "responses.jsonl"),
+                               "--report", str(self.root / "responses.jsonl")], capture_output=True, text=True, timeout=30)
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("report must not be", proc.stdout)
+        self.assertFalse((self.root / "responses.jsonl").exists())
+        (self.root / "responses.jsonl").write_bytes(original)
+        code, report = self.invoke()
+        self.assertEqual(code, 0, report)
+
     def test_record_array_form_is_accepted(self):
         (self.root / "record.json").write_text(json.dumps({"checkpoints": [{"name": "000050", "sampler_path": "tinker://r/000050"}, {"name": "000100", "sampler_path": "tinker://r/000100"}]}))
         proc = subprocess.run([sys.executable, "-I", str(TOOL), "--record", str(self.root / "record.json"),

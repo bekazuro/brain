@@ -356,14 +356,19 @@ def main(argv=None) -> int:
     report_path = Path(args.report)
     try:
         report_stat = report_path.stat() if report_path.exists() else None
+        input_stats = []
         for input_path in (args.spec, args.record, args.responses):
             candidate = Path(input_path)
             try:
                 candidate_stat = candidate.stat()
-            except OSError as exc:
-                raise InputError(f"{input_path}: unreadable input ({type(exc).__name__})") from exc
+            except OSError:
+                candidate_stat = None
+            input_stats.append(candidate_stat)
             if report_path.absolute() == candidate.absolute() or (report_stat is not None and report_stat == candidate_stat):
                 raise InputError("report must not be the spec, record, or responses file")
+        for input_path, candidate_stat in zip((args.spec, args.record, args.responses), input_stats):
+            if candidate_stat is None:
+                raise InputError(f"{input_path}: unreadable input")
         report = run(args)
         code = 0 if report["pass"] else 1
     except InputError as exc:
