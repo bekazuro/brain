@@ -92,7 +92,7 @@ def call(path, query=None):
 
 
 def walk(post_id, sort="new"):
-    rows, page, seen, errs = [], 1, set(), []
+    rows, page, seen, errs = [], 1, {}, []
     while True:
         d = call(f"/posts/{post_id}/comments",
                  {"sort": sort, "limit": PAGE_LIMIT, "page": page})
@@ -166,12 +166,36 @@ def walk(post_id, sort="new"):
                     # that reply reads as missing and its parent as
                     # unanswered.
                     if r["id"] in seen:
+                        # The second sighting may carry the parent edge
+                        # the first lacked (first a top-level row on an
+                        # overlapping page, then nested under the
+                        # comment it answers): fill a missing parent in,
+                        # or that comment reads unanswered and this row
+                        # sits at the wrong depth. Its already-walked
+                        # replies move with it.
+                        row = seen[r["id"]]
+                        new_parent = r.get("parent_id") or parent
+                        if row["parent"] is None and new_parent:
+                            row["parent"] = new_parent
+                            delta = dep - row["depth"]
+                            if delta:
+                                moved = set()
+                                frontier = {row["id"]}
+                                while frontier:
+                                    nxt = set()
+                                    for other in rows:
+                                        if other["id"] not in moved and (
+                                                other["id"] in frontier
+                                                or other["parent"]
+                                                in frontier):
+                                            other["depth"] += delta
+                                            moved.add(other["id"])
+                                            nxt.add(other["id"])
+                                    frontier = nxt
                         rec(r.get("replies") or [], dep + 1, r["id"])
                         continue
-                    seen.add(r["id"])
                     rows.append({
                         "id": r["id"], "depth": dep,
-                        "author": (r.get("author") or {}).get("name"),
                         "author_id": r.get("author_id"),
                         "created_at": r.get("created_at"),
                         "parent": r.get("parent_id") or parent,
@@ -180,7 +204,8 @@ def walk(post_id, sort="new"):
                         "status": r.get("verification_status"),
                         "content": (r.get("content") or "")[:80],
                     })
-                    rec(r.get("replies") or [], dep + 1, r["id"])
+                  seen[r["id"]] = rows[-1]
+                              rec(r.get("replies") or [], dep + 1, r["id"])
 
             for c in comments:
                 rec([c], 0)
