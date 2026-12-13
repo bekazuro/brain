@@ -247,6 +247,17 @@ class ThreadTest(Scratch):
         self.assertTrue(got["posts"][0]["subject"].endswith("…"))
         self.assertEqual(got["dropped"]["screened"], 1)
 
+    def test_a_clip_that_leaves_a_slur_standing_alone_drops_the_post(self):
+        # The whole subject screens clean ("retardxyz" is no word the
+        # lexicon knows), but clipping at 280 cuts it to "... retard",
+        # a slur standing alone. The clipped subject is screened too.
+        subject = "a " * 137 + "retardxyz more words"
+        self.thread("x", 7,
+                    op(7, sub=subject, com="my fridge hums in morse code"))
+        got = reads.thread("x", 7, 20)
+        self.assertEqual(got["posts"], [])
+        self.assertEqual(got["dropped"]["screened"], 1)
+
     def test_only_this_threads_numbered_posts_leave_the_hand(self):
         # The catalog already refuses a bool or out-of-range thread number;
         # a thread read must not echo one either (a string `no` would leave
