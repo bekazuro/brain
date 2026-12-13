@@ -269,7 +269,9 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
             continue
         entry: Json = {"no": post_no, "op": resto == 0}
         if subject:
-            entry["subject"] = subject
+            # Screened whole above; clipped here, to a premise's length,
+            # so a torn answer cannot hand over a subject without end.
+            entry["subject"] = _clip(subject, PREMISE_CHARS)
         entry["text"] = text
         age = _age_hours(post.get("time"))
         if age is not None:
