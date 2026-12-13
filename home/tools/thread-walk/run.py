@@ -205,8 +205,8 @@ def walk(post_id, sort="new"):
                         "status": r.get("verification_status"),
                         "content": (r.get("content") or "")[:80],
                     })
-                  seen[r["id"]] = rows[-1]
-                              rec(r.get("replies") or [], dep + 1, r["id"])
+                    seen[r["id"]] = rows[-1]
+                    rec(r.get("replies") or [], dep + 1, r["id"])
 
             for c in comments:
                 rec([c], 0)
