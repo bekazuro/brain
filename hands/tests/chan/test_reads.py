@@ -235,6 +235,18 @@ class ThreadTest(Scratch):
         self.assertEqual([p["no"] for p in got["posts"]], [7, 8, 11])
         self.assertEqual(got["dropped"], {"screened": 1, "empty": 1, "pinned": 0, "general": 0})
 
+    def test_a_long_subject_is_clipped_like_the_rest_of_the_post(self):
+        self.thread("x", 7,
+                    op(7, sub="the fridge " * 400, com="my fridge hums in morse code"),
+                    {"no": 8, "resto": 7, "time": int(T0),
+                     "sub": "the fridge " * 40 + "what a retard",
+                     "com": "it says buy eggs"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [7])
+        self.assertLessEqual(len(got["posts"][0]["subject"]), 281)
+        self.assertTrue(got["posts"][0]["subject"].endswith("…"))
+        self.assertEqual(got["dropped"]["screened"], 1)
+
     def test_only_this_threads_numbered_posts_leave_the_hand(self):
         # The catalog already refuses a bool or out-of-range thread number;
         # a thread read must not echo one either (a string `no` would leave
