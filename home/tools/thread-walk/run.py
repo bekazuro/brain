@@ -196,6 +196,7 @@ def walk(post_id, sort="new"):
                         continue
                     rows.append({
                         "id": r["id"], "depth": dep,
+                        "author": (r.get("author") or {}).get("name"),
                         "author_id": r.get("author_id"),
                         "created_at": r.get("created_at"),
                         "parent": r.get("parent_id") or parent,
