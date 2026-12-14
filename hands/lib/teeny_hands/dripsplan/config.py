@@ -261,7 +261,7 @@ def _flow_open(line):
                     i += 1
                 else:
                     quote = None
-        elif ch in "\"'" and prev in "[,\":
+        elif ch in "\"'" and prev in "[,:":
             quote = ch
         elif ch == "[":
             depth += 1
