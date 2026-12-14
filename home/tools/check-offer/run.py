@@ -36,6 +36,59 @@ _LIST_MARKER = re.compile(r"([-+*]|[0-9]{1,9}[.)])([ \t]+|$)")
 _THEMATIC_BREAK = re.compile(r"^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$")
 _SETEXT_UNDERLINE = re.compile(r"^(?:=+|-+)[ \t]*$")
 _ATX_HEADING = re.compile(r"^#{1,6}(?:[ \t]|$)")
+# A link reference definition ("[order]: /order", destination or title
+# optionally on the next line) renders nothing, so it is not visible text:
+# alone it is neither the [order] prefix nor a link to the offer page.
+_LINK_REF_TITLE = r"""(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\))"""
+_LINK_REF_DEST = r"""(?:<[^<>\n]*>|\S+)"""
+_LINK_REF_DEF = re.compile(
+    rf"^[ \t]{{0,3}}\[([^\]\n]+)\]:[ \t]*({_LINK_REF_DEST})"
+    rf"(?:[ \t]+{_LINK_REF_TITLE})?[ \t]*$")
+_LINK_REF_DEF_OPEN = re.compile(r"^[ \t]{0,3}\[([^\]\n]+)\]:[ \t]*$")
+_LINK_REF_NEXT_DEST = re.compile(
+    rf"^[ \t]{{0,3}}({_LINK_REF_DEST})(?:[ \t]+{_LINK_REF_TITLE})?[ \t]*$")
+_LINK_REF_NEXT_TITLE = re.compile(rf"^[ \t]{{0,3}}{_LINK_REF_TITLE}[ \t]*$")
+_LINK_REF_USE = re.compile(r"(?<!\!)\[([^\]\n]+)\](?:\[([^\]\n]*)\])?(?![(:])")
+
+
+def _split_link_reference_definitions(lines):
+    """(visible text, [(label, destination)]) with definitions removed."""
+    kept, definitions = [], []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        match = _LINK_REF_DEF.match(line)
+        if match:
+            definitions.append((match.group(1), match.group(2).strip("<>")))
+            i += 2 if i + 1 < len(lines) and _LINK_REF_NEXT_TITLE.match(lines[i + 1]) else 1
+            continue
+        opened = _LINK_REF_DEF_OPEN.match(line)
+        nxt = _LINK_REF_NEXT_DEST.match(lines[i + 1]) if opened and i + 1 < len(lines) else None
+        if nxt:
+            definitions.append((opened.group(1), nxt.group(1).strip("<>")))
+            i += 2
+            continue
+        kept.append(line)
+        i += 1
+    return "\n".join(kept), definitions
+
+
+def _visible_text(lines):
+    """The visible lines joined, minus link reference definitions."""
+    return _split_link_reference_definitions(lines)[0]
+
+
+def _readme_links_offer(readme):
+    text, definitions = _split_link_reference_definitions(_visible_lines(readme))
+    if "docs/offer.md" in text:
+        return True
+    # A definition a reference link actually uses is a real link; one
+    # nothing uses renders nothing and links nowhere.
+    used = {" ".join((m.group(2) or m.group(1)).split()).casefold()
+            for m in _LINK_REF_USE.finditer(text)}
+    return any(dest == "docs/offer.md"
+               and " ".join(label.split()).casefold() in used
+               for label, dest in definitions)
 
 
 def _indent(line):
@@ -230,7 +283,7 @@ def check_offer(page_path, readme_path):
         for line in lines
         if _indent(line)[0] <= 3
     }
-    text = "\n".join(lines)
+    text = _visible_text(lines)
     for section in REQUIRED_SECTIONS:
         # A required heading must be a heading: as a substring, "## Price"
         # also matches "### Price" and "## Prices and fees". A heading (or
@@ -242,7 +295,7 @@ def check_offer(page_path, readme_path):
         readme = Path(readme_path).read_text(encoding="utf-8")
     except (OSError, ValueError) as e:
         return False, missing + [f"cannot read README {readme_path}: {e}"]
-    if "docs/offer.md" not in "\n".join(_visible_lines(readme)):
+    if not _readme_links_offer(readme):
         missing.append("README does not link to docs/offer.md")
     return not missing, missing
 
