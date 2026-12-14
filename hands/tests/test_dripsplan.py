@@ -68,7 +68,10 @@ class DripsplanTest(unittest.TestCase):
         for text in (
             "\tentries:\n  - a/b\nweights: [100]\n",
             "entries:\n \t- a/b\nweights: [100]\n",
-            "entries:\n  - a/b\n\tweights: [100]\n"): 
+            "entries:\n  - a/b\n\tweights: [100]\n",
+            # A NBSP before the tab does not hide it.
+            "\u00a0\tentries:\n  - a/b\nweights: [100]\n",
+            "entries:\n\u00a0\t- a/b\nweights: [100]\n"): 
             with self.assertRaises(config.ConfigError, msg=text) as ctx:
                 config._read_yaml(text)
             self.assertIn("tab", ctx.exception.issues[0])
