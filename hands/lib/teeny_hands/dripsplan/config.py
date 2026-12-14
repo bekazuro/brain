@@ -287,8 +287,7 @@ def _read_yaml(text):
             if rest:
                 doc[key] = (_text(rest) if key in _TEXT_KEYS
                             else _value(rest))
-                current, list_key, list_indent = None, None
-    seen, ended = False, False, None
+                current, list_key, list_indent = None, None, None
             else:
                 doc[key] = []
                 current, list_key, list_indent = doc[key], key, None
