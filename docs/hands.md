@@ -1437,7 +1437,7 @@ without a key. The bases are settings (`LISTEN_LOBSTERS_BASE`,
 `LISTEN_GITHUB_BASE`, `LISTEN_ARXIV_BASE`, https only but for a local fake);
 `LISTEN_CACHE_ENABLED=0` turns the cache off.
 
-A Lobsters story's `tags` are read only when the field is a list; only its string entries are kept, up to five, and a `tags` field that is not a list reads as no tags.
+A Lobsters story's `tags` are read only when the field is a list; only its non-blank string entries are kept, up to five, and a `tags` field that is not a list reads as no tags.
 
 | Verb | | Does |
 |---|---|---|
