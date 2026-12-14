@@ -112,6 +112,45 @@ class CheckOfferTest(unittest.TestCase):
                 ok, missing = check_offer.check_offer(page, readme)
                 self.assertTrue(ok, (snippet, missing))
 
+    def test_comment_markers_in_code_spans_fence_info_and_list_code(self):
+        # A code span may cross line endings inside a paragraph: a comment
+        # marker inside the complete span is literal text, so the section
+        # after the paragraph still counts. A comment after the span, or
+        # after an unmatched backtick, still hides the section.
+        for snippet, counts in (
+            ("`code <!--\nstill code`\n\n## Price\n", True),
+            ("`code\nmore` <!--\n## Price\n-->\n", False),
+            ("`code <!--\n\n## Price\n-->\n", False),
+            # Fence openings are classified on the original line: a
+            # backtick in a backtick fence's info string (even inside a
+            # comment there) means no fence opens, while a comment marker
+            # in a genuine fence's info string opens no comment.
+            ("``` <!-- ```` -->\n## Price\n", True),
+            ("``` <!--\ncode\n```\n## Price\n", True),
+            ("``` <!--\n## Price\n```\n", False),
+            ("- ``` <!-- ```` -->\n\n  ## Price\n", True),
+            ("- ``` <!--\n  code\n  ```\n\n## Price\n", True),
+            ("- ``` <!--\n  ## Price\n  ```\n", False),
+            # Comment-like text in indented code relative to a list item
+            # (on the marker line, after a blank line, or outdented past a
+            # wide inner item) is example text, not a comment. A comment
+            # at the item's content column still hides the section.
+            ("-     <!--\n\n## Price\n", True),
+            ("1.     <!--\n\n## Price\n", True),
+            ("- -     <!--\n\n## Price\n", True),
+            ("- item\n\n      <!--\n\n## Price\n", True),
+            ("- a\n\n  123456789. b\n\n      <!--\n\n## Price\n", True),
+            ("- item\n\n  <!--\n  ## Price\n  -->\n", False),
+        ):
+            with tempfile.TemporaryDirectory() as tmp:
+                page, readme = self._copy_page(tmp, "## Price")
+                page.write_text(page.read_text(encoding="utf-8").replace(
+                    "REMOVED", snippet), encoding="utf-8")
+                ok, missing = check_offer.check_offer(page, readme)
+                self.assertEqual(ok, counts, (snippet, missing))
+                if not counts:
+                    self.assertTrue(any("Price" in m for m in missing), missing)
+
     def test_an_inline_backtick_span_does_not_open_a_code_block(self):
         # CommonMark 0.31.2 section 4.5: a backtick fence's info string
         # must not contain a backtick, so a line like ```example``` is
