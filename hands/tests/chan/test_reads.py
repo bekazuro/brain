@@ -38,6 +38,11 @@ class PlainTextTest(Scratch):
                          "see {[url]} ok")
         self.assertEqual(reads.plain("see 'example.com/secret' ok"),
                          "see '[url]' ok")
+        for bare in ("www.example.com./secret", "example.com./secret",
+                     "//example.com./x", "example.com.?x=1"):
+            self.assertEqual(reads.plain(f"see {bare} ok"), "see [url] ok")
+        self.assertEqual(reads.plain("see example.com./secret."),
+                         "see [url].")
         for kept in ("file.txt", "version 1.2.3", "node.js is fine",
                      "read main.py/src first"):
             self.assertEqual(reads.plain(kept), kept)
