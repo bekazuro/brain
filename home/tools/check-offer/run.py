@@ -75,17 +75,17 @@ def _marker_kind(marker):
     return marker if len(marker) == 1 else marker[-1]
 
 
+def _escaped(line, i):
+    """True when line[i] is escaped by an odd run of backslashes."""
+    return (len(line[:i]) - len(line[:i].rstrip("\\"))) % 2 == 1
+
+
 def _span_closes_later(run, lines, start, base, containers):
     """Does a code span of `run` backticks close later in this paragraph?
-
-    Inline code spans may cross line endings within a paragraph
-    (CommonMark section 6.1), so the complete span must be resolved
-    before its contents are read as HTML comments. The paragraph ends
-    at a blank line or a block that interrupts it (heading, fence,
-    thematic break, setext underline, HTML comment block, or a list
-    item that can interrupt / a sibling item); a closing run at or
-    after such a line is not part of this span.
-    """
+    Spans may cross line endings within a paragraph (CommonMark 6.1) and
+    must resolve before contents are read as comments; the paragraph ends
+    at a blank line or an interrupting block, and an escaped backtick
+    (odd backslashes before it) never closes the span."""
     for line in lines[start:]:
         if not line.strip():
             return False
@@ -111,7 +111,7 @@ def _span_closes_later(run, lines, start, base, containers):
         while i < len(line):
             if line[i] == "`":
                 other = len(line[i:]) - len(line[i:].lstrip("`"))
-                if other == run:
+                if other == run and not _escaped(line, i):
                     return True
                 i += other
             else:
@@ -123,16 +123,10 @@ def _before_strip(after, lead, list_stack, in_paragraph):
     """Classify the original line before comments are stripped.
 
     Returns (skip_strip, allow_span, span_base, no_fence_depth,
-    fence_opens, containers). Fence openings and indented code are
-    judged on the source line: stripping first could remove a backtick
-    inside a comment in a fence info string and invent a fence, strip
-    a comment marker that is really fence info or indented-code text
-    (including code relative to a list item, on its marker line or
-    outdented past a deeper item), or hide the section after it.
-    `no_fence_depth` marks an invalid fence candidate (0 = top level,
-    1+ = that list-marker depth) so the stripped line cannot open one
-    either. `allow_span` says this line is paragraph text, so a code
-    span opened here may continue on following lines.
+    fence_opens, containers). Fences and indented code (incl. list-relative)
+    are judged on the source: stripping first could invent a fence or strip
+    a marker that is fence info / code text. `no_fence_depth` marks an
+    invalid fence candidate; `allow_span` = paragraph text.
     """
     keep = len(list_stack)
     while keep > 0 and lead < list_stack[keep - 1][0]:
@@ -207,7 +201,7 @@ def _strip_comments(line, in_comment, in_paragraph, lines=(), start=0,
         while j < len(line):
             if line[j] == "`":
                 other = len(line[j:]) - len(line[j:].lstrip("`"))
-                if other == code_run:
+                if other == code_run and not _escaped(line, j):
                     close = j
                     break
                 j += other
@@ -234,8 +228,7 @@ def _strip_comments(line, in_comment, in_paragraph, lines=(), start=0,
                 return "".join(out), False, block, 0
             continue
         if line.startswith("<!--", i):
-            slashes = len(line[:i]) - len(line[:i].rstrip("\\"))
-            if slashes % 2:
+            if _escaped(line, i):
                 out.append(line[i])
                 i += 1
                 continue
@@ -254,14 +247,14 @@ def _strip_comments(line, in_comment, in_paragraph, lines=(), start=0,
             if block:
                 return "".join(out), False, block, 0
             continue
-        if line[i] == "`":
+        if line[i] == "`" and not _escaped(line, i):
             run = len(line[i:]) - len(line[i:].lstrip("`"))
             close = -1
             j = i + run
             while j < len(line):
                 if line[j] == "`":
                     other = len(line[j:]) - len(line[j:].lstrip("`"))
-                    if other == run:
+                    if other == run and not _escaped(line, j):
                         close = j
                         break
                     j += other
@@ -357,6 +350,13 @@ def _visible_lines(page):
         (skip_strip, allow_span, span_base, no_fence_depth, fence_opens,
          containers) = _before_strip(line[first_idx:], lead, list_stack,
                                      in_paragraph)
+        if in_comment and not comment_block and (blank or not allow_span):
+            # An inline comment cannot cross a block boundary: the
+            # paragraph it opened in has ended (blank line, heading,
+            # fence, ...), so this line is a new block, not comment text.
+            # A comment block (comment_block) crosses blanks until -->.
+            in_comment = False
+            in_paragraph = False
         if in_comment:
             skip_strip = False
             allow_span = not comment_block
