@@ -66,21 +66,158 @@ def _opening_fence(text):
     return None
 
 
-def _strip_comments(line, in_comment, in_paragraph):
-    """Remove HTML comments from one line: (text, still_in_comment, block).
+def _fence_candidate(text):
+    """A run of 3+ fence chars, valid or not (backtick in the info string)."""
+    return bool(text) and text[0] in "`~" and len(text) - len(text.lstrip(text[0])) >= 3
 
-    A commented-out heading or link is not rendered, so it cannot satisfy
-    a required section, exactly like one inside a fence. Each comment
-    leaves a NUL placeholder, so text after it keeps its place and cannot
-    slide into a heading's spot. `block` is True when a comment opens the
-    line outside a paragraph: that is a CommonMark HTML block (section
-    4.6, type 2), whose closing line is HTML to its end, so the rest of
-    that line goes too. A comment marker inside an inline code span is
-    literal text, and an escaped \\<!-- opens nothing.
+
+def _marker_kind(marker):
+    return marker if len(marker) == 1 else marker[-1]
+
+
+def _span_closes_later(run, lines, start, base, containers):
+    """Does a code span of `run` backticks close later in this paragraph?
+
+    Inline code spans may cross line endings within a paragraph
+    (CommonMark section 6.1), so the complete span must be resolved
+    before its contents are read as HTML comments. The paragraph ends
+    at a blank line or a block that interrupts it (heading, fence,
+    thematic break, setext underline, HTML comment block, or a list
+    item that can interrupt / a sibling item); a closing run at or
+    after such a line is not part of this span.
+    """
+    for line in lines[start:]:
+        if not line.strip():
+            return False
+        lead, first_idx = _indent(line)
+        after = line[first_idx:]
+        if lead < base + 4:
+            if (
+                _opening_fence(after) is not None
+                or _THEMATIC_BREAK.match(after)
+                or _ATX_HEADING.match(after)
+                or _SETEXT_UNDERLINE.match(after)
+                or after.startswith("<!--")
+            ):
+                return False
+            match = _LIST_MARKER.match(after)
+            if match and after[match.end():].strip():
+                kind = _marker_kind(match.group(1))
+                if any(lead < cbase and kind == ckind for cbase, ckind in containers):
+                    return False
+                if _list_marker_can_start(after, True, False) is not None:
+                    return False
+        i = 0
+        while i < len(line):
+            if line[i] == "`":
+                other = len(line[i:]) - len(line[i:].lstrip("`"))
+                if other == run:
+                    return True
+                i += other
+            else:
+                i += 1
+    return False
+
+
+def _before_strip(after, lead, list_stack, in_paragraph):
+    """Classify the original line before comments are stripped.
+
+    Returns (skip_strip, allow_span, span_base, no_fence_depth,
+    fence_opens, containers). Fence openings and indented code are
+    judged on the source line: stripping first could remove a backtick
+    inside a comment in a fence info string and invent a fence, strip
+    a comment marker that is really fence info or indented-code text
+    (including code relative to a list item, on its marker line or
+    outdented past a deeper item), or hide the section after it.
+    `no_fence_depth` marks an invalid fence candidate (0 = top level,
+    1+ = that list-marker depth) so the stripped line cannot open one
+    either. `allow_span` says this line is paragraph text, so a code
+    span opened here may continue on following lines.
+    """
+    keep = len(list_stack)
+    while keep > 0 and lead < list_stack[keep - 1][0]:
+        keep -= 1
+    popped = keep < len(list_stack)
+    new_base = list_stack[keep - 1][0] if keep > 0 else 0
+    containers = [(entry[0], entry[2]) for entry in list_stack[:keep]]
+    if lead >= new_base + 4:
+        # Indented code outside a paragraph; paragraph continuation in one.
+        return not in_paragraph, in_paragraph, new_base, None, False, containers
+    if _opening_fence(after) is not None:
+        return True, False, new_base, None, True, containers
+    no_fence = 0 if _fence_candidate(after) else None
+    if (
+        _THEMATIC_BREAK.match(after)
+        or (in_paragraph and not popped and _SETEXT_UNDERLINE.match(after))
+        or _ATX_HEADING.match(after)
+    ):
+        return False, False, new_base, no_fence, False, containers
+    marker = _list_marker_can_start(after, in_paragraph, popped)
+    if marker is None:
+        return False, True, new_base, no_fence, False, containers
+    cur_col = lead
+    depth = 1
+    while True:
+        text, sep, rest = marker
+        sep_width = _expanded_width(cur_col + len(text), sep)
+        if rest.strip() and sep_width > 4:
+            return True, False, new_base, None, False, containers
+        col = cur_col + len(text) + (1 if (not rest.strip() or sep_width > 4) else sep_width)
+        containers = containers + [(col, _marker_kind(text))]
+        if not rest.strip():
+            return False, False, col, None, False, containers
+        if _opening_fence(rest) is not None:
+            return True, False, col, None, True, containers
+        if _fence_candidate(rest):
+            return False, True, col, depth, False, containers
+        if _THEMATIC_BREAK.match(rest) or _ATX_HEADING.match(rest):
+            return False, False, col, None, False, containers
+        nested = _list_marker_can_start(rest, False, False)
+        if nested is None:
+            return False, True, col, None, False, containers
+        cur_col = col
+        marker = nested
+        depth += 1
+
+
+def _strip_comments(line, in_comment, in_paragraph, lines=(), start=0,
+                    base=0, containers=(), allow_span=True, code_run=0):
+    """Remove HTML comments from one line.
+
+    Returns (text, still_in_comment, block, code_run). A commented-out
+    heading or link is not rendered, so it cannot satisfy a required
+    section, exactly like one inside a fence. Each comment leaves a NUL
+    placeholder, so text after it keeps its place and cannot slide into
+    a heading's spot. `block` is True when a comment opens the line
+    outside a paragraph: that is a CommonMark HTML block (section 4.6,
+    type 2), whose closing line is HTML to its end, so the rest of that
+    line goes too. A comment marker inside an inline code span is
+    literal text, and an escaped \\<!-- opens nothing. A span may cross
+    line endings within its paragraph: when `allow_span` and the span
+    closes on a later line of the paragraph, the rest of this line is
+    literal and `code_run` carries the open run to the next line, which
+    is likewise literal until the closing run.
     """
     out = []
     i = 0
     block = False
+    if code_run:
+        close = -1
+        j = 0
+        while j < len(line):
+            if line[j] == "`":
+                other = len(line[j:]) - len(line[j:].lstrip("`"))
+                if other == code_run:
+                    close = j
+                    break
+                j += other
+            else:
+                j += 1
+        if close == -1:
+            return line, False, False, code_run
+        out.append(line[:close + code_run])
+        i = close + code_run
+        code_run = 0
     while i < len(line):
         if in_comment:
             end = line.find("-->", i)
@@ -90,11 +227,11 @@ def _strip_comments(line, in_comment, in_paragraph):
             else:
                 width = 3
             if end == -1:
-                return "".join(out), True, block
+                return "".join(out), True, block, 0
             i = end + width
             in_comment = False
             if block:
-                return "".join(out), False, block
+                return "".join(out), False, block, 0
             continue
         if line.startswith("<!--", i):
             slashes = len(line[:i]) - len(line[:i].rstrip("\\"))
@@ -115,7 +252,7 @@ def _strip_comments(line, in_comment, in_paragraph):
                 in_comment = True
                 continue
             if block:
-                return "".join(out), False, block
+                return "".join(out), False, block, 0
             continue
         if line[i] == "`":
             run = len(line[i:]) - len(line[i:].lstrip("`"))
@@ -134,9 +271,12 @@ def _strip_comments(line, in_comment, in_paragraph):
                 out.append(line[i:close + run])
                 i = close + run
                 continue
+            if allow_span and _span_closes_later(run, lines, start, base, containers):
+                out.append(line[i:])
+                return "".join(out), False, block, run
         out.append(line[i])
         i += 1
-    return "".join(out), in_comment, block
+    return "".join(out), in_comment, block, 0
 
 
 def _list_marker_can_start(text, in_paragraph, popped):
@@ -173,14 +313,16 @@ def _visible_lines(page):
     trailing spaces or tabs), or when an enclosing list item ends.
     """
     lines = []
-    list_stack = []  # [content_col, is_empty]
+    list_stack = []  # [content_col, is_empty, marker_kind]
     fence_char = None
     fence_len = 0
     fence_base = 0
     in_paragraph = False
     in_comment = False
     comment_block = False
-    for line in page.splitlines():
+    code_run = 0
+    page_lines = page.splitlines()
+    for idx, line in enumerate(page_lines):
         blank = not line.strip()
         lead, first_idx = _indent(line)
         if fence_char is not None:
@@ -197,13 +339,36 @@ def _visible_lines(page):
                         fence_len = 0
                         fence_base = 0
                 continue
-        # HTML comments hide their text, but a marker in indented code is
-        # example text: only strip outside a paragraph past the code
-        # column, and never while a fence is open (handled above).
         base_now = list_stack[-1][0] if list_stack else 0
-        if in_comment or in_paragraph or lead < base_now + 4:
+        if code_run and not blank:
+            # Inside a code span that crosses line endings: literal text
+            # until the closing run, never a heading or comment.
+            containers = [(entry[0], entry[2]) for entry in list_stack]
+            text, in_comment, block, code_run = _strip_comments(
+                line, False, True, page_lines, idx + 1, base_now, containers,
+                True, code_run)
+            lines.append("\x00" + text.strip())
+            in_paragraph = True
+            continue
+        code_run = 0
+        # Classify the original line first (fence openings, indented code
+        # relative to a list item); only then strip HTML comments, and
+        # never while a fence is open (handled above).
+        (skip_strip, allow_span, span_base, no_fence_depth, fence_opens,
+         containers) = _before_strip(line[first_idx:], lead, list_stack,
+                                     in_paragraph)
+        if in_comment:
+            skip_strip = False
+            allow_span = not comment_block
+            span_base = base_now
+            containers = [(entry[0], entry[2]) for entry in list_stack]
+            no_fence_depth = None
+            fence_opens = False
+        if not skip_strip:
             was_comment = in_comment
-            line, in_comment, block = _strip_comments(line, in_comment, in_paragraph)
+            line, in_comment, block, code_run = _strip_comments(
+                line, in_comment, in_paragraph, page_lines, idx + 1,
+                span_base, containers, allow_span)
             if block:
                 comment_block = True
             if was_comment:
@@ -245,7 +410,7 @@ def _visible_lines(page):
                 # CommonMark §5.2: an outdented line that cannot interrupt the
                 # open paragraph is a lazy continuation and keeps the list open.
                 interrupts = lead < new_base + 4 and (
-                    _opening_fence(after) is not None
+                    fence_opens
                     or _THEMATIC_BREAK.match(after) is not None
                     or _ATX_HEADING.match(after) is not None
                     or _list_marker_can_start(after, True, True) is not None
@@ -263,7 +428,7 @@ def _visible_lines(page):
                 continue
             lines.append((" " * (lead - base)) + after)
             continue
-        opened = _opening_fence(after)
+        opened = None if no_fence_depth == 0 else _opening_fence(after)
         if opened is not None:
             fence_char, fence_len = opened
             fence_base = base
@@ -284,14 +449,16 @@ def _visible_lines(page):
         if first_marker is not None:
             cur_col = lead
             cur_marker = first_marker
+            depth = 0
             while True:
+                depth += 1
                 marker, sep, rest = cur_marker
                 sep_width = _expanded_width(cur_col + len(marker), sep)
                 is_empty = not rest.strip()
                 col = cur_col + len(marker) + (
                     1 if (is_empty or sep_width > 4) else sep_width
                 )
-                list_stack.append([col, is_empty])
+                list_stack.append([col, is_empty, _marker_kind(marker)])
                 if is_empty:
                     in_paragraph = False
                     lines.append("")
@@ -300,7 +467,7 @@ def _visible_lines(page):
                     in_paragraph = False
                     break
                 cur_col = col
-                opened = _opening_fence(rest)
+                opened = None if no_fence_depth == depth else _opening_fence(rest)
                 if opened is not None:
                     fence_char, fence_len = opened
                     fence_base = col
