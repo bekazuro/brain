@@ -69,6 +69,49 @@ class CheckOfferTest(unittest.TestCase):
                 self.assertFalse(ok, fence)
                 self.assertTrue(any("Price" in m for m in missing), missing)
 
+    def test_a_section_or_link_inside_an_html_comment_does_not_count(self):
+        # A required heading commented out with <!-- --> is not rendered,
+        # so it is not the required section, exactly like one in a fence.
+        for snippet in ("<!--\n## Price\n-->\n", "<!-- ## Price -->\n"):
+            with tempfile.TemporaryDirectory() as tmp:
+                page, readme = self._copy_page(tmp, "## Price")
+                page.write_text(page.read_text(encoding="utf-8").replace(
+                    "REMOVED", snippet), encoding="utf-8")
+                ok, missing = check_offer.check_offer(page, readme)
+                self.assertFalse(ok, snippet)
+                self.assertTrue(any("Price" in m for m in missing), missing)
+
+        # The same holds for a required token and for the README link.
+        with tempfile.TemporaryDirectory() as tmp:
+            page, readme = self._copy_page(tmp, "[order]")
+            page.write_text(page.read_text(encoding="utf-8").replace(
+                "REMOVED", "<!-- [order] -->\n"), encoding="utf-8")
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertFalse(ok)
+            self.assertTrue(any("[order]" in m for m in missing), missing)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "offer.md"
+            shutil.copy(REPO / "docs" / "offer.md", page)
+            readme = Path(tmp) / "README.md"
+            readme.write_text("# README\n\n<!-- [Offer](docs/offer.md) -->\n",
+                              encoding="utf-8")
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertFalse(ok)
+            self.assertTrue(any("README" in m for m in missing), missing)
+
+        # A comment that ends before the real section does not hide it, and
+        # comment markers inside a fence are example text, not a comment
+        # that swallows the section after the fence.
+        for snippet in ("<!-- draft -->\n## Price\n",
+                        "```\n<!--\n```\n## Price\n"):
+            with tempfile.TemporaryDirectory() as tmp:
+                page, readme = self._copy_page(tmp, "## Price")
+                page.write_text(page.read_text(encoding="utf-8").replace(
+                    "REMOVED", snippet), encoding="utf-8")
+                ok, missing = check_offer.check_offer(page, readme)
+                self.assertTrue(ok, (snippet, missing))
+
     def test_an_inline_backtick_span_does_not_open_a_code_block(self):
         # CommonMark 0.31.2 section 4.5: a backtick fence's info string
         # must not contain a backtick, so a line like ```example``` is
