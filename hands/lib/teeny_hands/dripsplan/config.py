@@ -243,6 +243,8 @@ def _read_yaml(text):
         line = _strip_comment(raw)
         if not line.strip():
             continue
+        if "\t" in raw[:len(raw) - len(raw.lstrip(" \t"))]:
+            raise ConfigError([f"line {lineno}: tab indentation is not YAML; use spaces"])
         indent = len(line) - len(line.lstrip(" "))
         body = line.strip()
         if body.startswith("- "):
