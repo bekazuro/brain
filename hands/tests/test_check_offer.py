@@ -99,6 +99,33 @@ class CheckOfferTest(unittest.TestCase):
             self.assertFalse(ok)
             self.assertTrue(any("[order]" in m for m in missing), missing)
 
+    def test_a_link_reference_definition_is_not_visible_text(self):
+        # A link reference definition renders nothing: "[order]: /order"
+        # alone is not the [order] title prefix on the page, and
+        # "[offer]: docs/offer.md" alone is not a README link to the page.
+        with tempfile.TemporaryDirectory() as tmp:
+            page, readme = self._copy_page(tmp, "[order]")
+            page.write_text(page.read_text(encoding="utf-8") + "\n[order]: /order\n",
+                            encoding="utf-8")
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertFalse(ok, missing)
+            self.assertTrue(any("[order]" in m for m in missing), missing)
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "offer.md"
+            shutil.copy(REPO / "docs" / "offer.md", page)
+            readme = Path(tmp) / "README.md"
+            text = (REPO / "README.md").read_text(encoding="utf-8")
+            readme.write_text(text.replace("docs/offer.md", "docs/nope.md")
+                              + "\n[offer]: docs/offer.md\n", encoding="utf-8")
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertFalse(ok, missing)
+            self.assertTrue(any("README" in m for m in missing), missing)
+            # The same definition, used by a reference link, is a real link.
+            readme.write_text(readme.read_text(encoding="utf-8")
+                              + "\nSee [the offer][offer].\n", encoding="utf-8")
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertTrue(ok, missing)
+
     def test_fails_when_the_requests_only_line_is_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
             page, readme = self._copy_page(tmp, "Taking requests, not payment")
