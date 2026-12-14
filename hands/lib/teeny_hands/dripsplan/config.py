@@ -243,7 +243,9 @@ def _read_yaml(text):
         line = _strip_comment(raw)
         if not line.strip():
             continue
-        if "\t" in raw[:len(raw) - len(raw.lstrip(" \t"))]:
+        # The leading run is every character strip removes, so a
+        # NBSP before a tab must not hide it.
+        if "	" in raw[:len(raw) - len(raw.lstrip())]:
             raise ConfigError([f"line {lineno}: tab indentation is not YAML; use spaces"])
         indent = len(line) - len(line.lstrip(" "))
         body = line.strip()
