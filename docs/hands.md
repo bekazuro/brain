@@ -3975,7 +3975,7 @@ Teeny's own hand (docs/roadmap.md, A13). Reads only; DRY_RUN does not apply.
 
 ## `dripsplan`
 
-Reads its drip plan config. A flow list value may wrap onto the next line: the following lines are joined to it until its brackets close, so a wrapped list is read as one value instead of refusing its second line.
+Reads its drip plan config. `dripsplan validate <config>` checks the config file at that path and prints `ok: <total> lamports across <n> entries` when it is sound, or the refusal when it is not. `dripsplan emit <config>` prints the dry-run call plan for the same file as JSON (one `system.Transfer` instruction per entry, with its lamports, recipient and note) and sends nothing. A flow list value may wrap onto the next line: the following lines are joined to it until its brackets close, so a wrapped list is read as one value instead of refusing its second line.
 
 ## `story`: the story so far, and the studio's desk
 
