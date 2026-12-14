@@ -26,6 +26,17 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("[::ffff:10.0.0.1]:80"), "[[host]]:80")
         self.assertEqual(scrub("plain 192.0.2.1:8080 stays one host"), "plain [host] stays one host")
 
+    def test_a_bare_host_with_a_path_or_query_is_taken_out(self):
+        # A scrubbed line must not keep a link just because it has no
+        # scheme: the host and its path/query go, sentence punctuation
+        # and closing brackets stay, and a dotted filename is no link.
+        self.assertEqual(scrub("see example.com/secret ok"), "see [url] ok")
+        self.assertEqual(scrub("see example.com?x=1 ok"), "see [url] ok")
+        self.assertEqual(scrub("see [www.example.com/secret] ok"),
+                         "see [[url]] ok")
+        self.assertEqual(scrub("read file.txt and node.js first"),
+                         "read file.txt and node.js first")
+
     def test_clock_times_and_scope_separators_survive(self):
         self.assertEqual(scrub("meet at 12:34:56 today"),
                          "meet at 12:34:56 today")
