@@ -80,6 +80,7 @@ class WhatMayTrain(unittest.TestCase):
         # in either case bech32 allows
         self.assertEqual(clean.keep("send it to bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"), "address")
         self.assertEqual(clean.keep("send it to BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ"), "address")
+        self.assertEqual(clean.keep("send it to " + "bc1q" + "q" * 58), "address")
         self.assertIsNone(clean.keep("the bc1q prefix is just a prefix"))
         self.assertEqual(clean.keep("we hit $3m mc today"), "price")
         self.assertEqual(clean.keep("it costs $2.50 today"), "price")
