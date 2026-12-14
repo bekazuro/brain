@@ -66,6 +66,79 @@ def _opening_fence(text):
     return None
 
 
+def _strip_comments(line, in_comment, in_paragraph):
+    """Remove HTML comments from one line: (text, still_in_comment, block).
+
+    A commented-out heading or link is not rendered, so it cannot satisfy
+    a required section, exactly like one inside a fence. Each comment
+    leaves a NUL placeholder, so text after it keeps its place and cannot
+    slide into a heading's spot. `block` is True when a comment opens the
+    line outside a paragraph: that is a CommonMark HTML block (section
+    4.6, type 2), whose closing line is HTML to its end, so the rest of
+    that line goes too. A comment marker inside an inline code span is
+    literal text, and an escaped \\<!-- opens nothing.
+    """
+    out = []
+    i = 0
+    block = False
+    while i < len(line):
+        if in_comment:
+            end = line.find("-->", i)
+            bang = line.find("--!>", i)
+            if bang != -1 and (end == -1 or bang < end):
+                end, width = bang, 4
+            else:
+                width = 3
+            if end == -1:
+                return "".join(out), True, block
+            i = end + width
+            in_comment = False
+            if block:
+                return "".join(out), False, block
+            continue
+        if line.startswith("<!--", i):
+            slashes = len(line[:i]) - len(line[:i].rstrip("\\"))
+            if slashes % 2:
+                out.append(line[i])
+                i += 1
+                continue
+            if not "".join(out).strip() and not in_paragraph:
+                block = True
+            out.append("\x00")
+            # `<!-->` and `<!--->` are complete (abruptly closed) comments.
+            if line.startswith("<!-->", i):
+                i += 5
+            elif line.startswith("<!--->", i):
+                i += 6
+            else:
+                i += 4
+                in_comment = True
+                continue
+            if block:
+                return "".join(out), False, block
+            continue
+        if line[i] == "`":
+            run = len(line[i:]) - len(line[i:].lstrip("`"))
+            close = -1
+            j = i + run
+            while j < len(line):
+                if line[j] == "`":
+                    other = len(line[j:]) - len(line[j:].lstrip("`"))
+                    if other == run:
+                        close = j
+                        break
+                    j += other
+                else:
+                    j += 1
+            if close != -1:
+                out.append(line[i:close + run])
+                i = close + run
+                continue
+        out.append(line[i])
+        i += 1
+    return "".join(out), in_comment, block
+
+
 def _list_marker_can_start(text, in_paragraph, popped):
     match = _LIST_MARKER.match(text)
     if not match:
@@ -88,7 +161,8 @@ def _visible_lines(page):
     """Lines outside fenced and indented code blocks: a line inside a code
     block is an example, not a section of the page.
 
-    Rules follow CommonMark 0.31.2 sections 2.2, 4.1, 4.4, 4.5, and 5.2:
+    Rules follow CommonMark 0.31.2 sections 2.2, 4.1, 4.4, 4.5, 4.6, and 5.2:
+    HTML comments are not rendered, so their lines are hidden too.
     indentation is measured with 4-column tab stops relative to the enclosing
     container (top-level or active list item's content column). Opening and
     closing fences may be indented by 0 to 3 columns past that column; four or
@@ -104,6 +178,8 @@ def _visible_lines(page):
     fence_len = 0
     fence_base = 0
     in_paragraph = False
+    in_comment = False
+    comment_block = False
     for line in page.splitlines():
         blank = not line.strip()
         lead, first_idx = _indent(line)
@@ -121,6 +197,36 @@ def _visible_lines(page):
                         fence_len = 0
                         fence_base = 0
                 continue
+        # HTML comments hide their text, but a marker in indented code is
+        # example text: only strip outside a paragraph past the code
+        # column, and never while a fence is open (handled above).
+        base_now = list_stack[-1][0] if list_stack else 0
+        if in_comment or in_paragraph or lead < base_now + 4:
+            was_comment = in_comment
+            line, in_comment, block = _strip_comments(line, in_comment, in_paragraph)
+            if block:
+                comment_block = True
+            if was_comment:
+                if in_comment or comment_block or not line.strip(" \t\x00"):
+                    lines.append("")
+                    if not in_comment:
+                        comment_block = False
+                        in_paragraph = False
+                    continue
+                # An inline comment ended mid-line: the rest continues
+                # the paragraph it interrupted, so it is text, never a
+                # heading of its own.
+                lines.append("\x00" + line.strip())
+                in_paragraph = True
+                continue
+            if not in_comment:
+                comment_block = False
+            elif not line.strip(" \t\x00"):
+                lines.append("")
+                in_paragraph = False
+                continue
+            blank = not line.strip(" \t\x00")
+            lead, first_idx = _indent(line)
         if blank:
             in_paragraph = False
             # CommonMark §5.2: an empty list item ends at a following blank line.
@@ -161,6 +267,7 @@ def _visible_lines(page):
         if opened is not None:
             fence_char, fence_len = opened
             fence_base = base
+            in_comment = False  # a marker in the info string opens nothing
             in_paragraph = False
             continue
         if _THEMATIC_BREAK.match(after) or (
@@ -197,6 +304,7 @@ def _visible_lines(page):
                 if opened is not None:
                     fence_char, fence_len = opened
                     fence_base = col
+                    in_comment = False
                     in_paragraph = False
                     break
                 if _THEMATIC_BREAK.match(rest) or _ATX_HEADING.match(rest):
