@@ -71,6 +71,27 @@ _IPV6 = re.compile(r"\b(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}\b"
 #: the boundary refuses only a longer digit or a dot followed by a digit,
 #: so "...192.0.2.1." and "[...]:80" still go.
 _EMBEDDED = re.compile(r"(?:[0-9A-Fa-f]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)")
+#: A bare link with no scheme ("www.example.com/secret", "//example.com/x",
+#: "discord.gg/abcdef"): scrub takes a link with a scheme, but a bare host
+#: left the hand verbatim, path and all. A bare host must carry a path and
+#: end in a known suffix, so "file.txt", "node.js" and "version 1.2.3" stay.
+_HOST_LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+_BARE_URL = re.compile(
+    r"(?<![\w@./-])(?:"
+    rf"www\.(?:{_HOST_LABEL}\.)+{_HOST_LABEL}(?::\d{{1,5}})?(?:/[^\s<>]*)?"
+    rf"|//(?:{_HOST_LABEL}\.)+{_HOST_LABEL}(?::\d{{1,5}})?(?:/[^\s<>]*)?"
+    rf"|(?:{_HOST_LABEL}\.)+(?:com|net|org|io|gg|me|co|xyz|app|dev|site|online|info|biz|tv|cc|ly|to|uk|de|fr|jp|au|ca|us)(?::\d{{1,5}})?/[^\s<>]*"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def _bare_url(match: re.Match[str]) -> str:
+    text = match.group(0)
+    kept = text.rstrip(".,!?;:)")
+    return "[url]" + text[len(kept):]
+
+
 #: A board's standing threads ("/hor/ - Horror General", "/ng/ - Nobody
 #: General"): a hangout reposted every few days, never a premise.
 #: Only those standing shapes count: a subject that merely says
@@ -113,7 +134,13 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines: list[str] = []
+    for line in text.split("\n"):
+        line = scrub(_EMBEDDED.sub("[host]", line), 10_000)
+        line = _EMAIL.sub("[address]", line)
+        line = _BARE_URL.sub(_bare_url, line)
+        line = _IPV6.sub("[host]", line)
+        lines.append(_MAC.sub("[address]", line))
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
