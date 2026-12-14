@@ -243,7 +243,10 @@ def _flow_open(line):
         value = body[2:].strip()
     else:
         try:
-            _key, value = _split_key(body, 0)
+            key, value = _split_key(body, 0)
+        # a text value is never a list, even one starting with "["
+        if key in _TEXT_KEYS:
+            return 0
         except ConfigError:
             return 0
     if not value.startswith("["):
