@@ -28,6 +28,16 @@ class PlainTextTest(Scratch):
                      "t.me/somechannel", "//example.com/path"):
             self.assertEqual(reads.plain(f"see {bare} ok"), "see [url] ok")
         self.assertEqual(reads.plain("see www.example.com/secret."), "see [url].")
+        for bare in ("example.com?x=1", "example.com#frag",
+                     "www.example.com?x=1", "//example.com?x=1",
+                     "example.com:8080?x=1"):
+            self.assertEqual(reads.plain(f"see {bare} ok"), "see [url] ok")
+        self.assertEqual(reads.plain("see [example.com/secret] ok"),
+                         "see [[url]] ok")
+        self.assertEqual(reads.plain("see {example.com/secret} ok"),
+                         "see {[url]} ok")
+        self.assertEqual(reads.plain("see 'example.com/secret' ok"),
+                         "see '[url]' ok")
         for kept in ("file.txt", "version 1.2.3", "node.js is fine",
                      "read main.py/src first"):
             self.assertEqual(reads.plain(kept), kept)
