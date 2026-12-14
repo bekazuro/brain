@@ -115,12 +115,20 @@ class CheckOfferTest(unittest.TestCase):
     def test_comment_markers_in_code_spans_fence_info_and_list_code(self):
         # A code span may cross line endings inside a paragraph: a comment
         # marker inside the complete span is literal text, so the section
-        # after the paragraph still counts. A comment after the span, or
-        # after an unmatched backtick, still hides the section.
+        # after the paragraph still counts.
         for snippet, counts in (
             ("`code <!--\nstill code`\n\n## Price\n", True),
-            ("`code\nmore` <!--\n## Price\n-->\n", False),
-            ("`code <!--\n\n## Price\n-->\n", False),
+            ("`code\nmore` <!--\n## Price\n-->\n", True),
+            ("`code <!--\n\n## Price\n-->\n", True),
+            # An escaped backtick inside a span does not close it, so a
+            # comment marker after it is still span text. An inline
+            # comment ends at a block boundary (blank line or heading);
+            # a comment block still crosses blank lines until -->.
+            ("`code \\` <!-- still code`\n\n## Price\n", True),
+            ("`code \\` <!--\nstill code`\n\n## Price\n", True),
+            ("text <!--\n\n## Price\n-->\n", True),
+            ("text <!--\n## Price\n-->\n", True),
+            ("<!--\n\n## Price\n-->\n", False),
             # Fence openings are classified on the original line: a
             # backtick in a backtick fence's info string (even inside a
             # comment there) means no fence opens, while a comment marker
