@@ -14,14 +14,18 @@ _URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
 #: "discord.gg/abcdef", "example.com?x=1"): _URL takes a link with a scheme,
 #: but a bare host left a scrubbed line verbatim, path and all. A bare host
 #: must carry a path, query or fragment and end in a known suffix, so
-#: "file.txt", "node.js" and "version 1.2.3" stay. Sentence punctuation and
-#: closing brackets or quotes after the link are the sentence's, not its.
+#: "file.txt", "node.js" and "version 1.2.3" stay. A host may carry its
+#: root dot ("example.com./secret", "example.com.:8080/x"): that dot is the
+#: host's, taken only before a port, path, query or fragment, so a sentence
+#: dot after a bare host ("www.example.com.") stays the sentence's, as do
+#: sentence punctuation and closing brackets or quotes after the link.
 _HOST_LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+_ROOT_DOT = r"(?:\.(?=:\d{1,5}|[/?#]))?"
 _BARE_URL = re.compile(
     r"(?<![\w@./-])(?:"
-    rf"www\.(?:{_HOST_LABEL}\.)+{_HOST_LABEL}(?::\d{{1,5}})?(?:[/?#][^\s<>]*)?"
-    rf"|//(?:{_HOST_LABEL}\.)+{_HOST_LABEL}(?::\d{{1,5}})?(?:[/?#][^\s<>]*)?"
-    rf"|(?:{_HOST_LABEL}\.)+(?:com|net|org|io|gg|me|co|xyz|app|dev|site|online|info|biz|tv|cc|ly|to|uk|de|fr|jp|au|ca|us)(?::\d{{1,5}})?[/?#][^\s<>]*"
+    rf"www\.(?:{_HOST_LABEL}\.)+{_HOST_LABEL}{_ROOT_DOT}(?::\d{{1,5}})?(?:[/?#][^\s<>]*)?"
+    rf"|//(?:{_HOST_LABEL}\.)+{_HOST_LABEL}{_ROOT_DOT}(?::\d{{1,5}})?(?:[/?#][^\s<>]*)?"
+    rf"|(?:{_HOST_LABEL}\.)+(?:com|net|org|io|gg|me|co|xyz|app|dev|site|online|info|biz|tv|cc|ly|to|uk|de|fr|jp|au|ca|us){_ROOT_DOT}(?::\d{{1,5}})?[/?#][^\s<>]*"
     r")",
     re.IGNORECASE,
 )
