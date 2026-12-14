@@ -100,6 +100,8 @@ class ChatEmbryo(unittest.TestCase):
         self.assertEqual(clean.tidy("\U0001F469\u200d\U0001F4BB the rack is hot"), "the rack is hot")
         self.assertEqual(clean.tidy("\U0001F3F3\ufe0f\u200d\U0001F308 the rack is hot"), "the rack is hot")
         self.assertEqual(clean.tidy("\U0001F468\U0001F3FD\u200d\U0001F4BB the rack is hot"), "the rack is hot")
+              self.assertEqual(clean.tidy("\U0001F642\u200d\u2194\ufe0f the rack is hot"), "the rack is hot")
+        self.assertEqual(clean.tidy("\U0001F642\u200d\u2195\ufe0f the rack is hot"), "the rack is hot")
 
     def test_lines_past_innuendo_or_about_real_harm_never_train(self):
         self.assertTrue(clean.explicit("pressed against her thigh"))
