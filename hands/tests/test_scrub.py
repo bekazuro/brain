@@ -34,8 +34,19 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("see example.com?x=1 ok"), "see [url] ok")
         self.assertEqual(scrub("see [www.example.com/secret] ok"),
                          "see [[url]] ok")
+        # A host may carry its root dot ("example.com./secret"): that dot
+        # is the host's, not the sentence's, so the path still goes; a
+        # dot after the path, or after a bare www host, stays.
+        for bare in ("www.example.com./secret", "example.com./secret",
+                     "//example.com./x", "example.com.?x=1",
+                     "example.com.#frag", "example.com.:8080/secret"):
+            self.assertEqual(scrub(f"see {bare} ok"), "see [url] ok")
+        self.assertEqual(scrub("see www.example.com/secret."),
+                         "see [url].")
+        self.assertEqual(scrub("see www.example.com."), "see [url].")
         self.assertEqual(scrub("read file.txt and node.js first"),
                          "read file.txt and node.js first")
+        self.assertEqual(scrub("version 1.2.3"), "version 1.2.3")
 
     def test_clock_times_and_scope_separators_survive(self):
         self.assertEqual(scrub("meet at 12:34:56 today"),
