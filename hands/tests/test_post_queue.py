@@ -259,7 +259,6 @@ class PostQueueTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(data["entry"]["id"], "early0100")
 
-
     def test_next_keeps_the_fraction_in_expiry_order_and_look_again(self):
         # A legacy row can carry a fraction in its expiry and ready
         # times, as the ready-order test above shows. Entries expiring
