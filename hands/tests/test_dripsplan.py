@@ -489,6 +489,21 @@ class DripsplanTest(unittest.TestCase):
         self.assertIn("'entries' given twice", ctx.exception.issues[0])
         with self.assertRaises(config.ConfigError):
             config.read_text("{entries: [a/b, c/d], weights: [50, 50]\n")
+        got = config.validate(
+            config.read_text("{entries: [a/b], weights: [100], note: a:'b}\n")
+        )
+        self.assertEqual(got["note"], "a:'b")
+        got = config.validate(
+            config.read_text("{entries: [a/b], weights: [100], note: ''}\n")
+        )
+        self.assertEqual(got["note"], "")
+        for text in (
+            "{recipient: a}[b, entries: [a/b], weights: [100]}\n",
+            "{entries: [a/b],, weights: [100]}\n",
+            "{entries: [a/b], weights: [100], note:}\n",
+        ):
+            with self.assertRaises(config.ConfigError):
+                config.read_text(text)
 
     def test_a_duplicate_json_key_is_refused(self):
         # json.loads keeps the last value silently; a config must not.
