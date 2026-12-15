@@ -125,6 +125,18 @@ function isConsistentReceipts(receipts: Record<string, unknown>): boolean {
     // never produced, and would call an older receipt the latest.
     if (latest.some((entry, i) => i > 0 && entry.seq > latest[i - 1].seq)) return false
     if (new Set(tally.map((row) => row.kind)).size !== tally.length) return false
+  // assemble sorts the tally biggest first, kind breaking ties, and I print
+  // it in that order: a tally out of order is a snapshot it never produced.
+  if (
+    tally.some(
+      (row, i) =>
+        i > 0 &&
+        (tally[i - 1].count < row.count ||
+          (tally[i - 1].count === row.count &&
+            tally[i - 1].kind.localeCompare(row.kind) > 0)),
+    )
+  )
+    return false
     // An unavailable chain carries nothing: loadReceipts answers it with no
     // head, no latest and no tally, and the X section lists latest X acts
     // without asking the source, so entries riding on an unavailable
