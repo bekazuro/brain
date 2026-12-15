@@ -215,7 +215,7 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
     if len(text) < PREMISE_MIN:
         dropped.empty += 1
         return None
-    if hateful(text):
+    if hateful(text) or hateful(text.replace(" / ", " ")):
         dropped.screened += 1
         return None
     replies = thread.get("replies")
