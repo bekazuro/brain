@@ -56,6 +56,14 @@ class Prompts(unittest.TestCase):
         self.assertEqual(sample.ask("rewrite", "the meeting moved. \n"), "rewrite this in your voice: the meeting moved.")
         self.assertEqual(sample.ask("doom", ""), "post something doomer")
 
+    def test_doom_takes_no_text_instead_of_dropping_it(self):
+        sample = load("sample")
+        sample.load = lambda: self.fail("the model loaded for a refused doom text")
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as refused:
+                sample.main(["doom", "the moon"])
+        self.assertEqual(refused.exception.code, 2)
+
     def test_sentences_are_cut_one_at_a_time(self):
         text = "two days ago, it died on its own. i just wanted to watch. then the funeral home came.\nmore"
         self.assertEqual(clean.first_sentence(text), "two days ago, it died on its own.")
