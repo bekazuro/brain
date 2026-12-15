@@ -242,7 +242,8 @@ def _flow_mapping(body, lineno):
     """
     if not body.endswith("}"):
         raise ConfigError([f"line {lineno}: flow mapping never closes"])
-    pairs, depth, quote, start = [], 0, None, 1
+    pairs, stack, quote, start = [], [], None, 1
+    scalar_start, key_done = True, False
     i = 1
     while i < len(body) - 1:
         char = body[i]
@@ -255,25 +256,40 @@ def _flow_mapping(body, lineno):
                 continue
             if char == quote:
                 quote = None
-        elif char in "'\"":
-            before = body[:i].rstrip()
-            if before and before[-1] in "{,:[":
-                quote = char
+        elif char in "'\"" and scalar_start:
+            quote = char
+            scalar_start = False
         elif char in "[{":
-            depth += 1
+            stack.append(char)
+            scalar_start = True
         elif char in "]}":
-            depth -= 1
-        elif char == "," and depth == 0:
+            if not stack or stack[-1] != ("[" if char == "]" else "{"):
+                raise ConfigError(
+                    [f"line {lineno}: a flow mapping closer has no matching opener"]
+                )
+            stack.pop()
+            scalar_start = False
+        elif char == "," and not stack:
             pairs.append(body[start:i])
             start = i + 1
+            scalar_start, key_done = True, False
+        elif char == ",":
+            scalar_start = True
+        elif char == ":" and not stack and not key_done:
+            key_done = True
+            scalar_start = True
+        elif char not in " \t":
+            scalar_start = False
         i += 1
-    if quote is not None or depth != 0:
+    if quote is not None or stack:
         raise ConfigError([f"line {lineno}: flow mapping never closes"])
     pairs.append(body[start:-1])
     doc = {}
-    for pair in pairs:
+    for at, pair in enumerate(pairs):
         if not pair.strip():
-            continue
+            if len(pairs) == 1 or at == len(pairs) - 1:
+                continue
+            raise ConfigError([f"line {lineno}: a flow mapping pair is empty"])
         key, rest = _split_key(pair.strip(), lineno)
         if key in doc:
             raise ConfigError([f"line {lineno}: '{key}' given twice"])
@@ -282,6 +298,8 @@ def _flow_mapping(body, lineno):
                 [f"line {lineno}: '{key}' is a nested flow mapping, "
                  "and no config value is a mapping"]
             )
+        if key in _TEXT_KEYS and not rest:
+            raise ConfigError([f"line {lineno}: '{key}' has no value"])
         doc[key] = _text(rest) if key in _TEXT_KEYS else _value(rest)
     return doc
 
