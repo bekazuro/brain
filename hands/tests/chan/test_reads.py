@@ -199,6 +199,16 @@ class CatalogTest(Scratch):
         self.assertEqual([t["no"] for t in got["threads"]], [2])
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertNotIn("nazi", json.dumps(got))
+        
+
+    def test_a_slur_split_across_a_subject_line_break_is_screened(self):
+        # The premise joins the break with " / " for display; the screen
+        # must still read it as the whitespace it was.
+        self.catalog("x", op(1, sub="white<br>power", com="the moon is a hard drive and it is almost full"),
+                     op(2, sub="white<br>clouds", com="the moon is a hard drive and it is almost full"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [2])
+        self.assertEqual(got["dropped"]["screened"], 1)
 
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
         # 2026-11-22: premises were screened by the whole lexicon at its
