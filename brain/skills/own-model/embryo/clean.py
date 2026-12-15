@@ -108,8 +108,14 @@ def tidy(text: str) -> str:
     text = HASHTAG.sub("", text)
     text = re.sub(r"^\s*(?:[\u2014\u2013]\s*)+", "", text, flags=re.MULTILINE)
     text = re.sub(r"(?:\s*[\u2014\u2013])+\s*$", "", text, flags=re.MULTILINE)
-    text = re.sub(r"(?<=[.,!?;:])\s*(?:[\u2014\u2013]\s*)+", " ", text)
-    text = re.sub(r"\s*(?:[\u2014\u2013]\s*)+(?=[.,!?;:])", "", text)
+    # A " / " is a line break sample.candidates already flattened, and a
+    # quote is not a word either: a dash against either is at an edge.
+    text = re.sub(r"(?<=/)\s*(?:[\u2014\u2013]\s*)+", " ", text)
+    text = re.sub(r"\s*(?:[\u2014\u2013]\s*)+(?=/)", " ", text)
+    text = re.sub(r"(?<=[\u201c\u2018\"])\s*(?:[\u2014\u2013]\s*)+", "", text)
+    text = re.sub(r"\s*(?:[\u2014\u2013]\s*)+(?=[\u201d\u2019\"])", "", text)
+    text = re.sub(r"(?<=[.,!?;:…])\s*(?:[\u2014\u2013]\s*)+", " ", text)
+    text = re.sub(r"\s*(?:[\u2014\u2013]\s*)+(?=[.,!?;:…])", "", text)
     text = re.sub(r"\s*(?:[\u2014\u2013]\s*)+", ", ", text)
     return re.sub(r"\s{2,}", " ", text).strip()
 
