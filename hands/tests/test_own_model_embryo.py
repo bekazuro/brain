@@ -94,6 +94,15 @@ class ChatEmbryo(unittest.TestCase):
     def test_the_cleaning_scars_are_tidied(self):
         self.assertEqual(clean.tidy("\U0001F604 the rack is hot, a holder. ship it \u2014 now #ai"), "the rack is hot. ship it, now")
 
+    def test_a_dash_at_the_edge_of_a_line_leaves_no_comma_behind(self):
+        self.assertEqual(clean.tidy("— ship it tonight"), "ship it tonight")
+        self.assertEqual(clean.tidy("ship it tonight —"), "ship it tonight")
+        self.assertEqual(clean.tidy("ship it, — now please"), "ship it, now please")
+        self.assertEqual(clean.tidy("ship it —. now please"), "ship it. now please")
+        self.assertEqual(clean.tidy("ship it. — now please"), "ship it. now please")
+        self.assertEqual(clean.tidy("ship it — — now please"), "ship it, now please")
+        self.assertEqual(clean.tidy("ship it — now please"), "ship it, now please")
+
     def test_lines_past_innuendo_or_about_real_harm_never_train(self):
         self.assertTrue(clean.explicit("pressed against her thigh"))
         self.assertFalse(clean.explicit("say dick as calmly as quarterly revenue"))
