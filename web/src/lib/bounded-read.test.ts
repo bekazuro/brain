@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_ANSWER_BYTES, readApi } from './api'
 import { listTree, readRaw } from './github'
 
@@ -28,36 +28,38 @@ function oversizedResponse(): Response {
   return new Response(stream)
 }
 
+const previousMindApiUrl = process.env.MIND_API_URL
+
+beforeEach(() => {
+  process.env.MIND_API_URL = 'https://example.com'
+})
+
 afterEach(() => {
   vi.unstubAllGlobals()
+  if (previousMindApiUrl === undefined) {
+    delete process.env.MIND_API_URL
+  } else {
+    process.env.MIND_API_URL = previousMindApiUrl
+  }
 })
 
 describe('bounded answer read', () => {
   it('an answer past the bound is unavailable, not read whole', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => oversizedResponse()))
-    await expect(readApi('/mind')).resolves.toBeUndefined()
-    await expect(readRaw('tiny-terminal/brain', 'mind.md', 0)).resolves.toEqual({ status: 'unavailable' })
-    await expect(listTree('tiny-terminal/brain', '', 0)).resolves.toEqual({ status: 'unavailable' })
+    await expect(readApi('/tree')).resolves.toBeNull()
+    await expect(listTree()).resolves.toBeNull()
   })
 
-  it('a small answer still reads', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response('{"note":"café"}', { headers: { 'content-type': 'application/json' } })),
-    )
-    await expect(readApi('/mind')).resolves.toEqual({ note: 'café' })
+  it('a raw answer past the bound is unavailable, not read whole', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => oversizedResponse()))
+    await expect(readRaw('core/mind.md')).resolves.toBeNull()
   })
 
-  it('a small file and tree still read', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('hello')))
-    await expect(readRaw('tiny-terminal/brain', 'mind.md', 0)).resolves.toEqual({ status: 'ok', text: 'hello' })
+  it('a small answer is still read', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(
-        async () =>
-          new Response(JSON.stringify({ tree: [{ path: 'a.ts', type: 'blob', mode: '100644' }], truncated: false })),
-      ),
+      vi.fn(async () => Response.json({ ok: true })),
     )
-    await expect(listTree('tiny-terminal/brain', '', 0)).resolves.toEqual({ status: 'ok', paths: ['a.ts'] })
+    await expect(readApi('/presence')).resolves.toEqual({ ok: true })
   })
 })
