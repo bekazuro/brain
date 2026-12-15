@@ -185,7 +185,7 @@ def _age_hours(at: Any) -> float | None:
 
 def premise(thread: Mapping[str, Any]) -> str:
     """A thread's subject and its first post, on one line, clipped."""
-    subject = plain(thread.get("sub"))
+    subject = " / ".join(line for line in plain(thread.get("sub")).split("\n") if line)
     body = " / ".join(line for line in plain(thread.get("com")).split("\n") if line)
     text = f"{subject}: {body}" if subject and body else subject or body
     return _clip(text, PREMISE_CHARS)
