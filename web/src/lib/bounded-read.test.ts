@@ -58,8 +58,13 @@ describe('bounded answer read', () => {
   it('a small answer is still read', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => Response.json({ ok: true })),
+      vi.fn(
+        async () =>
+          new Response('{"note":"café"}', {
+            headers: { 'content-type': 'application/json' },
+          }),
+      ),
     )
-    await expect(readApi('/presence')).resolves.toEqual({ ok: true })
+    await expect(readApi('/mind')).resolves.toEqual({ note: 'café' })
   })
 })
