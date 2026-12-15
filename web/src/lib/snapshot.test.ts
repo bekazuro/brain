@@ -22,6 +22,44 @@ const HOME = {
 afterEach(() => vi.unstubAllGlobals())
 
 describe("checkSnapshot", () => {
+  it("refuses a tally that is not biggest first", () => {
+    const live = {
+      ...HOME,
+      receipts: {
+        ...HOME.receipts,
+        head: 11,
+        tally: [
+          { kind: "x.post", count: 7 },
+          { kind: "x.reply", count: 3 },
+          { kind: "x.repost", count: 1 },
+        ],
+      },
+    }
+    expect(checkSnapshot(live)).toEqual(live)
+    expect(
+      checkSnapshot({
+        ...live,
+        receipts: {
+          ...live.receipts,
+          tally: [...live.receipts.tally].reverse(),
+        },
+      }),
+    ).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...live,
+        receipts: {
+          ...live.receipts,
+          head: 6,
+          tally: [
+            { kind: "x.reply", count: 3 },
+            { kind: "x.post", count: 3 },
+          ],
+        },
+      }),
+    ).toBeUndefined()
+  })
+
   it("takes a snapshot with every section", () => {
     expect(checkSnapshot(HOME)).toEqual(HOME)
   })
