@@ -36,8 +36,8 @@ describe('bounded answer read', () => {
   it('an answer past the bound is unavailable, not read whole', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => oversizedResponse()))
     await expect(readApi('/mind')).resolves.toBeUndefined()
-    await expect(readRaw('mind.md')).resolves.toEqual({ status: 'unavailable' })
-    await expect(listTree()).resolves.toEqual({ status: 'unavailable' })
+    await expect(readRaw('tiny-terminal/brain', 'mind.md', 0)).resolves.toEqual({ status: 'unavailable' })
+    await expect(listTree('tiny-terminal/brain', '', 0)).resolves.toEqual({ status: 'unavailable' })
   })
 
   it('a small answer still reads', async () => {
@@ -50,14 +50,14 @@ describe('bounded answer read', () => {
 
   it('a small file and tree still read', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('hello')))
-    await expect(readRaw('mind.md')).resolves.toEqual({ status: 'ok', text: 'hello' })
+    await expect(readRaw('tiny-terminal/brain', 'mind.md', 0)).resolves.toEqual({ status: 'ok', text: 'hello' })
     vi.stubGlobal(
       'fetch',
       vi.fn(
         async () =>
-          new Response(JSON.stringify({ tree: [{ path: 'a.ts', type: 'blob' }], truncated: false })),
+          new Response(JSON.stringify({ tree: [{ path: 'a.ts', type: 'blob', mode: '100644' }], truncated: false })),
       ),
     )
-    await expect(listTree()).resolves.toEqual({ status: 'ok', paths: ['a.ts'] })
+    await expect(listTree('tiny-terminal/brain', '', 0)).resolves.toEqual({ status: 'ok', paths: ['a.ts'] })
   })
 })
