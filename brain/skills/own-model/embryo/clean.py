@@ -106,7 +106,11 @@ def tidy(text: str) -> str:
     text = OPENER.sub("", text.strip())
     text = VOCATIVE.sub("", text)
     text = HASHTAG.sub("", text)
-    text = re.sub(r"\s*[\u2014\u2013]\s*", ", ", text)
+    text = re.sub(r"^\s*(?:[\u2014\u2013]\s*)+", "", text, flags=re.MULTILINE)
+    text = re.sub(r"(?:\s*[\u2014\u2013])+\s*$", "", text, flags=re.MULTILINE)
+    text = re.sub(r"(?<=[.,!?;:])\s*(?:[\u2014\u2013]\s*)+", " ", text)
+    text = re.sub(r"\s*(?:[\u2014\u2013]\s*)+(?=[.,!?;:])", "", text)
+    text = re.sub(r"\s*(?:[\u2014\u2013]\s*)+", ", ", text)
     return re.sub(r"\s{2,}", " ", text).strip()
 
 
