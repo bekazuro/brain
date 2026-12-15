@@ -19,6 +19,8 @@ None of these need torch, so they run in CI.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import importlib.util
 import json
 import py_compile
