@@ -102,6 +102,12 @@ class ChatEmbryo(unittest.TestCase):
         self.assertEqual(clean.tidy("ship it. — now please"), "ship it. now please")
         self.assertEqual(clean.tidy("ship it — — now please"), "ship it, now please")
         self.assertEqual(clean.tidy("ship it — now please"), "ship it, now please")
+        self.assertEqual(clean.tidy("the rack is hot / — ship it"), "the rack is hot / ship it")
+        self.assertEqual(clean.tidy("the rack is hot — / ship it"), "the rack is hot / ship it")
+        self.assertEqual(clean.tidy("wait —… now"), "wait… now")
+        self.assertEqual(clean.tidy("“— ship it tonight”"), "“ship it tonight”")
+        self.assertEqual(clean.tidy("ship it tonight —”"), "ship it tonight”")
+        self.assertEqual(clean.tidy("“ship it tonight —” she said"), "“ship it tonight” she said")
 
     def test_lines_past_innuendo_or_about_real_harm_never_train(self):
         self.assertTrue(clean.explicit("pressed against her thigh"))
