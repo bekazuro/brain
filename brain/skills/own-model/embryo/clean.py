@@ -95,7 +95,8 @@ HASHTAG = re.compile(r"(?:^|\s)#\w+")
 # ("#ai, ship it", "ship it, #ai, now"): the punctuation goes with it, or
 # it is left orphaned (", ship it", "ship it,, now"). After a word the
 # punctuation is the sentence's ("ship it #ai, now" keeps its comma).
-HASHTAG_PUNCT = re.compile(r"(^\s*|,\s*)#\w+[.,!?;:]+(?=\s|$)")
+HASHTAG_PUNCT = re.compile(r"(^[^\S\n]*|,\s*)#\w+[.,!?;:]+(?P<tail>\s|$)", re.MULTILINE)
+HASHTAG_BARE = re.compile(r"(^[^\S\n]*|,\s*)#\w+(?P<tail>\s|$)", re.MULTILINE)
 EXPLICIT = re.compile(r"\b(thigh\w*|assbone|breast\w*|nipple\w*|cock\w*|pussy|cum|orgasm\w*|naked|nude|puberty|"
                       r"penetrat\w*|genital\w*|crotch|"
                      # a sex act said in words that are each fine alone (round 3 wrote "being fucked by a ...")
@@ -110,11 +111,21 @@ HARM = re.compile(r"\b(jews?\b|jewish|zion\w*|muslims?|islam\w*|nazi\w*|hitler|b
 def tidy(text: str) -> str:
     text = OPENER.sub("", text.strip())
     text = VOCATIVE.sub("", text)
+    def _drop_hashtag(m: re.Match[str]) -> str:
+        # Keep the separator comma only when more text follows it; at the
+        # end of the line the separator goes with the hashtag.
+        if m.group(1).lstrip().startswith(",") and m.group("tail"):
+            return "," + m.group("tail")
+        return m.group("tail")
+
     while True:
         # One at a time: removing the first of "#ai, #ml, ship it" is what
         # puts the second at the start, where its punctuation is its own.
-        text, gone = HASHTAG_PUNCT.subn(
-            lambda m: "," if m.group(1).lstrip().startswith(",") else "", text, count=1)
+        # A bare hashtag in the way ("#ai, #ml #data, ship it") goes too,
+        # so the punctuated one behind it reaches the start.
+        text, gone = HASHTAG_PUNCT.subn(_drop_hashtag, text, count=1)
+        if not gone:
+            text, gone = HASHTAG_BARE.subn(_drop_hashtag, text, count=1)
         if not gone:
             break
     text = HASHTAG.sub("", text)
