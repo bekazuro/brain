@@ -98,7 +98,8 @@ class ChatEmbryo(unittest.TestCase):
         self.assertTrue(clean.explicit("pressed against her thigh"))
         self.assertTrue(clean.explicit("a penis joke by the rack"))
         self.assertTrue(clean.explicit("a vagina joke by the rack"))
-        self.assertTrue(clean.explicit("penile and vaginal are the same register"))
+        self.assertTrue(clean.explicit("penile bleeding"))
+        self.assertTrue(clean.explicit("vaginal bleeding"))
         self.assertFalse(clean.explicit("penicillin in the cabinet"))
         self.assertFalse(clean.explicit("say dick as calmly as quarterly revenue"))
         # round 3's roast described a sex act in words that pass one by one
