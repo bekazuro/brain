@@ -91,6 +91,10 @@ class WhatMayTrain(unittest.TestCase):
                      "sold for 1,000 dollars", "we raised 1 million dollars"):
             self.assertEqual(clean.keep(text), "price", text)
         self.assertIsNone(clean.keep("a holder asks wen 1 dollar: soon"))
+        for text in ("we raised USD 1 million", "we raised USD 1 billion", "sold for dollars 5"):
+            self.assertEqual(clean.keep(text), "price", text)
+        self.assertIsNone(clean.keep("a holder asks wen USD 1: soon"))
+        self.assertIsNone(clean.keep("a holder asks wen dollars 1: soon"))
 
 
 class ChatEmbryo(unittest.TestCase):
