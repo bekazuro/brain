@@ -150,6 +150,9 @@ class ChatEmbryo(unittest.TestCase):
         self.assertTrue(clean.harmful("a murderer wrote in"))
         self.assertTrue(clean.harmful("the homicide report"))
         self.assertFalse(clean.harmful("a murder mystery on my shelf"))
+        self.assertFalse(clean.harmful("murder mysteries on my shelf"))
+        self.assertFalse(clean.harmful("a murder-mystery novel on my shelf"))
+        self.assertTrue(clean.harmful("he murdered mystery shoppers by the rack"))
 
     def test_a_story_beat_keeps_the_usable_line_closest_to_the_plan(self):
         story = load("story")
