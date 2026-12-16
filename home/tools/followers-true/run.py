@@ -59,12 +59,12 @@ class StateError(Exception):
 
 def state_path():
     path = os.environ.get("FOLLOWERS_TRUE_FILE")
-      if path is not None:
-          if not path:
-              # Set to nothing (`FOLLOWERS_TRUE_FILE="$FILE"` with FILE
-              # empty) is not unset: falling back would record into the
-              # default series the caller meant to point away from.
-              raise StateError("FOLLOWERS_TRUE_FILE is empty")
+    if path is not None:
+        if not path:
+            # Set to nothing (`FOLLOWERS_TRUE_FILE="$FILE"` with FILE
+            # empty) is not unset: falling back would record into the
+            # default series the caller meant to point away from.
+            raise StateError("FOLLOWERS_TRUE_FILE is empty")
           return path
     cli = os.environ.get("TEENY_CLI")
     base = os.path.join(os.path.dirname(cli), "..", "work") if cli else "work"
