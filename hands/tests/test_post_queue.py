@@ -661,6 +661,7 @@ class PostQueueTest(unittest.TestCase):
         # queue file is created; `./--now` still names such a file.
         cwd = os.getcwd()
         os.chdir(self.tmp.name)
+        self.addCleanup(os.chdir, cwd)
         try:
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
@@ -668,6 +669,15 @@ class PostQueueTest(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("--queue needs a value", err.getvalue())
             self.assertFalse(Path("--now.lock").exists())
+            self.assertFalse(Path("--now").exists())
+            # The guard is not --queue-only: a non-path flag that swallows
+            # the next flag is refused the same way.
+            args = ["next", "--queue", self.queue, "--reason", "--now", T0]
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                code = post_queue.main(args)
+            self.assertEqual(code, 1)
+            self.assertIn("--reason needs a value", err.getvalue())
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 code = post_queue.main(["next", "--queue", "./--now", "--now", T0])
